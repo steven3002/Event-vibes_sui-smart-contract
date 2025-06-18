@@ -698,36 +698,102 @@ public fun search(
 
   assert!(results_id.length() == results_value.length(), 1);
 
-    let mut m = 0;
-    while (m < results_id.length()){
-        let mut p = 1 + m;
-        while (p < results_id.length()){
-            let m_position_value = results_value[m];
-            let p_position_value = results_value[p];
-
-            if (p_position_value > m_position_value){
-                let temp = results_value[m];
-                *results_value.borrow_mut(m) = results_value[p];
-                *results_value.borrow_mut(p) = temp;
-                
-                let temp = results_id[m];
-                *results_id.borrow_mut(m) = results_id[p];
-                *results_id.borrow_mut(p) = temp;
-                
-
-            };
-            p = 1 + p;
+    // Optimized filtering: Build new filtered lists
+    let mut final_results_id: vector<ID> = vector::empty<ID>();
+    let mut final_results_value: vector<u64> = vector::empty<u64>();
+    let mut p = 0;
+    while (p < results_id.length()){
+        if(results_value[p] >= config::get_common_factor() && check_if_in_event(event, results_id[p])){
+            final_results_id.push_back(results_id[p]);
+            final_results_value.push_back(results_value[p]);
         };
-        m = 1 + m;
+        p = p + 1;
     };
+
+    assert!(final_results_id.length() == final_results_value.length(), 1);
+
+    // Replace Bubble Sort with Merge Sort
+    if (final_results_id.length() > 1) {
+        merge_sort(&mut final_results_id, &mut final_results_value, 0, final_results_id.length() - 1);
+    };
+
     SearchResult{
-        ids: results_id,
-        values: results_value,
+        ids: final_results_id,
+        values: final_results_value,
     }
 }
 
+// Helper function for Merge Sort
+fun merge_sort(ids: &mut vector<ID>, values: &mut vector<u64>, left: u64, right: u64) {
+    if (left < right) {
+        let mid = left + (right - left) / 2;
+        merge_sort(ids, values, left, mid);
+        merge_sort(ids, values, mid + 1, right);
+        merge(ids, values, left, mid, right);
+    }
+}
 
+// Helper function to merge two subarrays for Merge Sort
+fun merge(ids: &mut vector<ID>, values: &mut vector<u64>, left: u64, mid: u64, right: u64) {
+    let n1 = mid - left + 1;
+    let n2 = right - mid;
 
+    let mut left_ids: vector<ID> = vector::empty<ID>();
+    let mut left_values: vector<u64> = vector::empty<u64>();
+    let mut right_ids: vector<ID> = vector::empty<ID>();
+    let mut right_values: vector<u64> = vector::empty<u64>();
+
+    let mut i = 0;
+    while (i < n1) {
+        left_ids.push_back(ids[left + i]);
+        left_values.push_back(values[left + i]);
+        i = i + 1;
+    };
+    i = 0;
+    while (i < n2) {
+        right_ids.push_back(ids[mid + 1 + i]);
+        right_values.push_back(values[mid + 1 + i]);
+        i = i + 1;
+    };
+
+    let mut k = left; // Initial index of merged subarray
+    i = 0; // Initial index of first subarray
+    let mut j = 0; // Initial index of second subarray
+
+    while (i < n1 && j < n2) {
+        // Sort by value (descending), then by ID (ascending as tie-breaker, though not strictly needed by original logic)
+        if (left_values[i] > right_values[j]) { // Note: ">" for descending values
+            *ids.borrow_mut(k) = left_ids[i];
+            *values.borrow_mut(k) = left_values[i];
+            i = i + 1;
+        } else if (left_values[i] < right_values[j]) {
+            *ids.borrow_mut(k) = right_ids[j];
+            *values.borrow_mut(k) = right_values[j];
+            j = j + 1;
+        } else { // Values are equal, sort by ID (optional, but good for deterministic sort)
+            // For simplicity, keeping original order if values are equal, or can add ID comparison
+            *ids.borrow_mut(k) = left_ids[i]; // Or compare IDs if needed
+            *values.borrow_mut(k) = left_values[i];
+            i = i + 1;
+            // Or handle the second element from right_values as well if tie-breaking rule is different
+        };
+        k = k + 1;
+    };
+
+    while (i < n1) {
+        *ids.borrow_mut(k) = left_ids[i];
+        *values.borrow_mut(k) = left_values[i];
+        i = i + 1;
+        k = k + 1;
+    };
+
+    while (j < n2) {
+        *ids.borrow_mut(k) = right_ids[j];
+        *values.borrow_mut(k) = right_values[j];
+        j = j + 1;
+        k = k + 1;
+    };
+}
 
 
 public fun search_event(
@@ -762,43 +828,29 @@ public fun search_event(
 
     assert!(results_id.length() == results_value.length(), 1);
 
-    let mut p = 0;
-    while (p < results_value.length()){
-        if(results_value[p]< tags.length()){
-            results_value.swap_remove(p);
-            results_id.swap_remove(p);
-        }else{
-            p = p + 1;
+    // Optimized filtering: Build new filtered lists
+    let mut final_results_id: vector<ID> = vector::empty<ID>();
+    let mut final_results_value: vector<u64> = vector::empty<u64>();
+    let mut p_filter = 0; // Renamed to avoid conflict with p in sort
+    while (p_filter < results_id.length()){
+        // Keep elements if their value is greater than or equal to tags.length()
+        if(results_value[p_filter] >= tags.length()){
+            final_results_id.push_back(results_id[p_filter]);
+            final_results_value.push_back(results_value[p_filter]);
         };
+        p_filter = p_filter + 1;
     };
 
-  assert!(results_id.length() == results_value.length(), 1);
+    assert!(final_results_id.length() == final_results_value.length(), 1);
 
-    let mut m = 0;
-    while (m < results_id.length()){
-        let mut p = 1 + m;
-        while (p < results_id.length()){
-            let m_position_value = results_value[m];
-            let p_position_value = results_value[p];
-
-            if (p_position_value > m_position_value){
-                let temp = results_value[m];
-                *results_value.borrow_mut(m) = results_value[p];
-                *results_value.borrow_mut(p) = temp;
-                
-                let temp = results_id[m];
-                *results_id.borrow_mut(m) = results_id[p];
-                *results_id.borrow_mut(p) = temp;
-                
-
-            };
-            p = 1 + p;
-        };
-        m = 1 + m;
+    // Replace Bubble Sort with Merge Sort
+    if (final_results_id.length() > 1) {
+        merge_sort(&mut final_results_id, &mut final_results_value, 0, final_results_id.length() - 1);
     };
+
     SearchResult{
-        ids: results_id,
-        values: results_value,
+        ids: final_results_id,
+        values: final_results_value,
     }
 }
 
